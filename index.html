@@ -6,6 +6,7 @@
   <title>智慧寵物餵食與環境照護監控台｜第2組</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     body { font-family: 'Inter', 'Noto Sans TC', system-ui, sans-serif; }
@@ -29,7 +30,7 @@
         <!-- Mode Toggle -->
         <div class="flex items-center bg-slate-100 rounded-xl p-1 text-sm">
           <button id="btnModeSim" class="px-3 py-1.5 rounded-lg font-medium bg-white shadow-sm text-slate-900">本機模擬模式</button>
-          <button id="btnModeCloud" class="px-3 py-1.5 rounded-lg font-medium text-slate-600 hover:text-slate-900">dweet.cc 雲端同步</button>
+          <button id="btnModeCloud" class="px-3 py-1.5 rounded-lg font-medium text-slate-600 hover:text-slate-900">EMQX 雲端同步</button>
         </div>
         <!-- RGB LED Sync Indicator -->
         <div class="flex items-center gap-2.5 bg-slate-900 text-white px-4 py-2 rounded-xl">
@@ -39,15 +40,15 @@
       </div>
     </header>
 
-    <!-- Cloud Thing Config Bar (visible in cloud mode) -->
+    <!-- Cloud Topic Config Bar (visible in cloud mode) -->
     <section id="cloudConfigBar" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="text-sm text-indigo-900">
-        <span class="font-semibold">雲端裝置名稱 (dweet.cc Thing)：</span>
-        <input id="thingInput" type="text" value="nfu-petcare-g2-41323142" class="ml-2 px-3 py-1.5 rounded-lg border border-indigo-300 bg-white text-slate-800 text-sm w-60" />
+        <span class="font-semibold">EMQX Topic 前綴：</span>
+        <input id="topicPrefixInput" type="text" value="nfu/petcare/g2/41323142" class="ml-2 px-3 py-1.5 rounded-lg border border-indigo-300 bg-white text-slate-800 text-sm w-60" />
       </div>
       <div class="flex items-center gap-3 text-sm">
-        <span id="cloudStatus" class="text-indigo-700 font-medium">等待同步...</span>
-        <button id="btnSyncNow" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">立即讀取</button>
+        <span id="cloudStatus" class="text-indigo-700 font-medium">尚未連線</span>
+        <button id="btnReconnect" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">重新連線</button>
       </div>
     </section>
 
@@ -201,7 +202,7 @@
       lastAlerts: { feed: false, env: false, bark: false }
     };
 
-    let pollTimer = null;
+    let mqttClient = null;
     let ledTimer = null;
 
     const ctx = document.getElementById('trendChart').getContext('2d');
@@ -310,51 +311,73 @@
       ledTimer = setInterval(updateLed, 1500);
     }
 
-    async function fetchCloudTelemetry() {
-      const thing = document.getElementById('thingInput').value.trim();
+    function connectEmqx() {
       const statusEl = document.getElementById('cloudStatus');
-      try {
-        const res = await fetch(`https://dweet.cc/get/latest/dweet/for/${encodeURIComponent(thing)}`);
-        const json = await res.json();
-        if (json.this === 'succeeded' && json.with && json.with.length > 0) {
-          const c = json.with[0].content;
+      const prefix = document.getElementById('topicPrefixInput').value.trim();
+      const topicData = `${prefix}/telemetry`;
+
+      if (mqttClient) {
+        try { mqttClient.end(true); } catch (e) {}
+      }
+
+      if (typeof mqtt === 'undefined') {
+        statusEl.textContent = 'MQTT 套件載入失敗，請檢查網路';
+        return;
+      }
+
+      statusEl.textContent = '連線至 EMQX Broker 中...';
+      mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+        clientId: 'petcare_web_' + Math.random().toString(16).slice(2, 8),
+        clean: true,
+        reconnectPeriod: 3000
+      });
+
+      mqttClient.on('connect', () => {
+        statusEl.textContent = '已連線 EMQX（等待電腦端數據）';
+        mqttClient.subscribe(topicData);
+        addLog(`已連線至 EMQX Broker，訂閱 ${topicData}`, 'info');
+      });
+
+      mqttClient.on('message', (topic, message) => {
+        try {
+          const c = JSON.parse(message.toString());
           if (typeof c.feed_pct === 'number') state.feedPct = c.feed_pct;
           if (typeof c.eat_count === 'number') state.eatCount = c.eat_count;
           if (typeof c.temp === 'number') state.temp = c.temp;
           if (typeof c.hum === 'number') state.hum = c.hum;
           if (typeof c.bark_count === 'number') state.barkCount = c.bark_count;
-          statusEl.textContent = `已同步 (${new Date().toLocaleTimeString()})`;
+          statusEl.textContent = `即時同步中 (${new Date().toLocaleTimeString()})`;
           renderUI();
           pushChartPoint();
-        } else {
-          statusEl.textContent = '尚無雲端資料（請確認電腦端程式已啟動）';
-        }
-      } catch (e) {
-        statusEl.textContent = '雲端連線失敗，請檢查網路或 Thing 名稱';
-      }
+        } catch (e) {}
+      });
+
+      mqttClient.on('error', () => {
+        statusEl.textContent = 'EMQX 連線錯誤，請按重新連線';
+      });
     }
 
-    async function sendCloudCommand(cmdStr) {
+    function sendCloudCommand(cmdStr) {
       if (state.mode === 'sim') {
         addLog(`[模擬指令] ${cmdStr}`, 'action');
         return;
       }
-      const thing = document.getElementById('thingInput').value.trim() + '-cmd';
-      try {
-        await fetch(`https://dweet.cc/dweet/for/${encodeURIComponent(thing)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cmd: cmdStr, ts: Date.now() })
-        });
-        addLog(`[雲端下發] ${cmdStr}`, 'action');
-      } catch (e) {
-        addLog(`指令下發失敗：${cmdStr}`, 'alert');
+      const prefix = document.getElementById('topicPrefixInput').value.trim();
+      const topicCmd = `${prefix}/cmd`;
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(topicCmd, cmdStr);
+        addLog(`[EMQX 下發] ${cmdStr}`, 'action');
+      } else {
+        addLog(`尚未連線至 EMQX，無法發送 ${cmdStr}`, 'alert');
       }
     }
 
     document.getElementById('btnModeSim').addEventListener('click', () => {
       state.mode = 'sim';
-      if (pollTimer) clearInterval(pollTimer);
+      if (mqttClient) {
+        try { mqttClient.end(true); } catch (e) {}
+        mqttClient = null;
+      }
       document.getElementById('cloudConfigBar').classList.add('hidden');
       document.getElementById('simPanel').classList.remove('hidden');
       document.getElementById('btnModeSim').className = 'px-3 py-1.5 rounded-lg font-medium bg-white shadow-sm text-slate-900';
@@ -368,13 +391,10 @@
       document.getElementById('simPanel').classList.add('hidden');
       document.getElementById('btnModeCloud').className = 'px-3 py-1.5 rounded-lg font-medium bg-white shadow-sm text-slate-900';
       document.getElementById('btnModeSim').className = 'px-3 py-1.5 rounded-lg font-medium text-slate-600 hover:text-slate-900';
-      fetchCloudTelemetry();
-      if (pollTimer) clearInterval(pollTimer);
-      pollTimer = setInterval(fetchCloudTelemetry, 3000);
-      addLog('切換為 dweet.cc 雲端同步模式', 'info');
+      connectEmqx();
     });
 
-    document.getElementById('btnSyncNow').addEventListener('click', fetchCloudTelemetry);
+    document.getElementById('btnReconnect').addEventListener('click', connectEmqx);
 
     document.getElementById('btnRemoteFeed').addEventListener('click', () => {
       sendCloudCommand('FEED');
