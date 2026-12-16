@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智慧寵物餵食與環境照護監控台｜第2組</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', 'Noto Sans TC', system-ui, sans-serif; }
+    .led-glow { transition: background-color 0.3s ease, box-shadow 0.3s ease; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- Header -->
+    <header class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-600">
+          <span>第 2 組專題原型</span>
+          <span>•</span>
+          <span>負責人：楊紹楷 / 41323142</span>
+        </div>
+        <h1 class="text-2xl font-bold text-slate-900 mt-1">智慧寵物餵食與環境照護監控台</h1>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Mode Toggle -->
+        <div class="flex items-center bg-slate-100 rounded-xl p-1 text-sm">
+          <button id="btnModeSim" class="px-3 py-1.5 rounded-lg font-medium bg-white shadow-sm text-slate-900">本機模擬模式</button>
+          <button id="btnModeCloud" class="px-3 py-1.5 rounded-lg font-medium text-slate-600 hover:text-slate-900">dweet.cc 雲端同步</button>
+        </div>
+        <!-- RGB LED Sync Indicator -->
+        <div class="flex items-center gap-2.5 bg-slate-900 text-white px-4 py-2 rounded-xl">
+          <span id="rgbLedDot" class="w-4 h-4 rounded-full led-glow bg-emerald-400 shadow-[0_0_12px_#34d399]"></span>
+          <span id="rgbLedLabel" class="text-sm font-medium">RGB：綠燈（系統正常）</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Cloud Thing Config Bar (visible in cloud mode) -->
+    <section id="cloudConfigBar" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="text-sm text-indigo-900">
+        <span class="font-semibold">雲端裝置名稱 (dweet.cc Thing)：</span>
+        <input id="thingInput" type="text" value="nfu-petcare-g2-41323142" class="ml-2 px-3 py-1.5 rounded-lg border border-indigo-300 bg-white text-slate-800 text-sm w-60" />
+      </div>
+      <div class="flex items-center gap-3 text-sm">
+        <span id="cloudStatus" class="text-indigo-700 font-medium">等待同步...</span>
+        <button id="btnSyncNow" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">立即讀取</button>
+      </div>
+    </section>
+
+    <!-- Sensor KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- 1. Feed Level -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-500">飼料桶剩餘存量 (HY-SRF05)</span>
+          <span id="badgeFeed" class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">正常</span>
+        </div>
+        <div class="my-3">
+          <div class="text-3xl font-bold text-slate-900"><span id="valFeedPct">68</span>%</div>
+          <div class="w-full bg-slate-100 h-2.5 rounded-full mt-2 overflow-hidden">
+            <div id="barFeedPct" class="bg-emerald-500 h-2.5 rounded-full transition-all duration-300" style="width: 68%"></div>
+          </div>
+        </div>
+        <div class="text-xs text-slate-500">門檻：低於 <span id="lblThFeed">20</span>% 亮紅燈警示</div>
+      </div>
+
+      <!-- 2. Eating Count -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-500">今日進食次數 (紅外線)</span>
+          <span class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">累計</span>
+        </div>
+        <div class="my-3 flex items-baseline gap-2">
+          <span id="valEatCount" class="text-3xl font-bold text-slate-900">2</span>
+          <span class="text-sm text-slate-500">次</span>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span id="lastEatTime">最近進食：08:30</span>
+          <button id="btnResetEat" class="text-indigo-600 hover:underline font-medium">歸零</button>
+        </div>
+      </div>
+
+      <!-- 3. Temp & Humidity -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-500">儲糧溫濕度 (DHT11)</span>
+          <span id="badgeEnv" class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">正常</span>
+        </div>
+        <div class="my-3 flex items-baseline gap-3">
+          <div><span id="valTemp" class="text-3xl font-bold text-slate-900">25.4</span><span class="text-sm text-slate-500"> °C</span></div>
+          <div class="text-slate-300">/</div>
+          <div><span id="valHum" class="text-3xl font-bold text-slate-900">58</span><span class="text-sm text-slate-500"> %</span></div>
+        </div>
+        <div class="text-xs text-slate-500">門檻：&gt;<span id="lblThTemp">30</span>°C 或 &gt;<span id="lblThHum">70</span>% 亮紫燈</div>
+      </div>
+
+      <!-- 4. Bark Detection -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-500">近 10 分鐘吠叫 (聲音)</span>
+          <span id="badgeBark" class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">正常</span>
+        </div>
+        <div class="my-3 flex items-baseline gap-2">
+          <span id="valBarkCount" class="text-3xl font-bold text-slate-900">1</span>
+          <span class="text-sm text-slate-500">次</span>
+        </div>
+        <div class="text-xs text-slate-500">門檻：達 <span id="lblThBark">3</span> 次亮橘黃燈警示</div>
+      </div>
+    </section>
+
+    <!-- Controls + Chart + Logs -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Left: Remote Control & Thresholds -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">遠端控制 (SG90 伺服馬達)</h2>
+          <p class="text-xs text-slate-500 mt-1">點擊後將透過雲端下發 <code class="bg-slate-100 px-1 rounded">FEED</code> 指令至電腦端序列埠</p>
+          <button id="btnRemoteFeed" class="mt-3 w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2">
+            <span>立即遠端出料餵食</span>
+          </button>
+          <div id="feedFeedback" class="text-xs text-emerald-600 font-medium mt-2 hidden">已送出出料指令，SG90 執行中...</div>
+        </div>
+
+        <hr class="border-slate-200" />
+
+        <div>
+          <h2 class="text-base font-bold text-slate-900">異常門檻參數設定</h2>
+          <div class="grid grid-cols-2 gap-3 mt-3 text-sm">
+            <label class="block">
+              <span class="text-xs text-slate-500">缺糧門檻 (%)</span>
+              <input id="inThFeed" type="number" min="5" max="80" value="20" class="mt-1 w-full px-3 py-1.5 border border-slate-300 rounded-lg" />
+            </label>
+            <label class="block">
+              <span class="text-xs text-slate-500">溫度上限 (°C)</span>
+              <input id="inThTemp" type="number" min="20" max="50" value="30" class="mt-1 w-full px-3 py-1.5 border border-slate-300 rounded-lg" />
+            </label>
+            <label class="block">
+              <span class="text-xs text-slate-500">濕度上限 (%)</span>
+              <input id="inThHum" type="number" min="40" max="95" value="70" class="mt-1 w-full px-3 py-1.5 border border-slate-300 rounded-lg" />
+            </label>
+            <label class="block">
+              <span class="text-xs text-slate-500">10分鐘吠叫上限</span>
+              <input id="inThBark" type="number" min="1" max="15" value="3" class="mt-1 w-full px-3 py-1.5 border border-slate-300 rounded-lg" />
+            </label>
+          </div>
+          <button id="btnSaveTh" class="mt-3 w-full py-2 px-4 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium rounded-xl transition">套用並同步門檻</button>
+        </div>
+
+        <hr class="border-slate-200" />
+
+        <!-- Simulator Quick Actions -->
+        <div id="simPanel">
+          <h2 class="text-sm font-bold text-slate-900">展示測試模擬面板</h2>
+          <div class="grid grid-cols-2 gap-2 mt-2 text-xs">
+            <button id="simEat" class="py-2 px-2 bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">+1 寵物進食</button>
+            <button id="simBark" class="py-2 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg font-medium">+1 模擬吠叫</button>
+            <button id="simLowFeed" class="py-2 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-medium">模擬缺糧 (&lt;20%)</button>
+            <button id="simEnvAlert" class="py-2 px-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg font-medium">模擬過熱受潮</button>
+            <button id="simResetAll" class="col-span-2 py-2 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg font-medium">恢復全部正常狀態</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center & Right: Trend Chart + Event Log -->
+      <div class="lg:col-span-2 space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-base font-bold text-slate-900 mb-3">儲糧環境與剩餘存量即時趨勢</h2>
+          <div class="relative h-56">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-slate-900">異常警示與操作事件紀錄</h2>
+            <button id="btnClearLogs" class="text-xs text-slate-500 hover:text-slate-800">清除紀錄</button>
+          </div>
+          <ul id="eventLogs" class="space-y-2 max-h-44 overflow-y-auto text-sm"></ul>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const state = {
+      mode: 'sim',
+      feedPct: 68,
+      eatCount: 2,
+      temp: 25.4,
+      hum: 58,
+      barkCount: 1,
+      thFeed: 20,
+      thTemp: 30,
+      thHum: 70,
+      thBark: 3,
+      ledStep: 0,
+      lastAlerts: { feed: false, env: false, bark: false }
+    };
+
+    let pollTimer = null;
+    let ledTimer = null;
+
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    const trendChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: ['10:20', '10:25', '10:30', '10:35', '10:40'],
+        datasets: [
+          { label: '飼料存量 (%)', data: [74, 72, 70, 69, 68], borderColor: '#10b981', tension: 0.3 },
+          { label: '溫度 (°C)', data: [25.0, 25.1, 25.2, 25.3, 25.4], borderColor: '#f59e0b', tension: 0.3 },
+          { label: '濕度 (%)', data: [56, 57, 57, 58, 58], borderColor: '#6366f1', tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true, max: 100 } }
+      }
+    });
+
+    function addLog(msg, type = 'info') {
+      const ul = document.getElementById('eventLogs');
+      const li = document.createElement('li');
+      const colorMap = {
+        info: 'bg-slate-50 text-slate-700 border-slate-200',
+        alert: 'bg-rose-50 text-rose-800 border-rose-200',
+        action: 'bg-indigo-50 text-indigo-800 border-indigo-200'
+      };
+      li.className = `px-3 py-2 rounded-lg border text-xs flex justify-between items-center ${colorMap[type] || colorMap.info}`;
+      li.innerHTML = `<span>${msg}</span><span class="text-slate-400 ml-2 shrink-0">${new Date().toLocaleTimeString()}</span>`;
+      ul.prepend(li);
+      if (ul.children.length > 30) ul.removeChild(ul.lastChild);
+    }
+
+    function pushChartPoint() {
+      const label = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      trendChart.data.labels.push(label);
+      trendChart.data.datasets[0].data.push(state.feedPct);
+      trendChart.data.datasets[1].data.push(state.temp);
+      trendChart.data.datasets[2].data.push(state.hum);
+      if (trendChart.data.labels.length > 12) {
+        trendChart.data.labels.shift();
+        trendChart.data.datasets.forEach(ds => ds.data.shift());
+      }
+      trendChart.update();
+    }
+
+    function setBadge(id, isAlert, okText, alertText) {
+      const el = document.getElementById(id);
+      el.textContent = isAlert ? alertText : okText;
+      el.className = isAlert
+        ? 'text-xs px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold'
+        : 'text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold';
+    }
+
+    function renderUI() {
+      document.getElementById('valFeedPct').textContent = state.feedPct;
+      document.getElementById('barFeedPct').style.width = state.feedPct + '%';
+      document.getElementById('valEatCount').textContent = state.eatCount;
+      document.getElementById('valTemp').textContent = state.temp.toFixed(1);
+      document.getElementById('valHum').textContent = Math.round(state.hum);
+      document.getElementById('valBarkCount').textContent = state.barkCount;
+
+      document.getElementById('lblThFeed').textContent = state.thFeed;
+      document.getElementById('lblThTemp').textContent = state.thTemp;
+      document.getElementById('lblThHum').textContent = state.thHum;
+      document.getElementById('lblThBark').textContent = state.thBark;
+
+      const isFeedAlert = state.feedPct < state.thFeed;
+      const isEnvAlert = state.temp > state.thTemp || state.hum > state.thHum;
+      const isBarkAlert = state.barkCount >= state.thBark;
+
+      setBadge('badgeFeed', isFeedAlert, '正常', '缺糧警示');
+      document.getElementById('barFeedPct').className = `h-2.5 rounded-full transition-all duration-300 ${isFeedAlert ? 'bg-rose-500' : 'bg-emerald-500'}`;
+      setBadge('badgeEnv', isEnvAlert, '正常', '溫濕度異常');
+      setBadge('badgeBark', isBarkAlert, '正常', '頻繁吠叫');
+
+      if (isFeedAlert && !state.lastAlerts.feed) addLog(`缺糧警示：剩餘飼料 ${state.feedPct}%（低於 ${state.thFeed}%）`, 'alert');
+      if (isEnvAlert && !state.lastAlerts.env) addLog(`環境異常：溫度 ${state.temp.toFixed(1)}°C / 濕度 ${Math.round(state.hum)}%`, 'alert');
+      if (isBarkAlert && !state.lastAlerts.bark) addLog(`頻繁吠叫異常：近 10 分鐘達 ${state.barkCount} 次`, 'alert');
+
+      state.lastAlerts = { feed: isFeedAlert, env: isEnvAlert, bark: isBarkAlert };
+    }
+
+    function startLedCycle() {
+      if (ledTimer) clearInterval(ledTimer);
+      const updateLed = () => {
+        const dot = document.getElementById('rgbLedDot');
+        const lbl = document.getElementById('rgbLedLabel');
+        const active = [];
+        if (state.feedPct < state.thFeed) active.push({ color: 'bg-rose-500 shadow-[0_0_12px_#f43f5e]', text: '紅燈（缺糧警示）' });
+        if (state.temp > state.thTemp || state.hum > state.thHum) active.push({ color: 'bg-purple-500 shadow-[0_0_12px_#a855f7]', text: '紫燈（溫濕度超標）' });
+        if (state.barkCount >= state.thBark) active.push({ color: 'bg-amber-400 shadow-[0_0_12px_#fbbf24]', text: '橘黃燈（頻繁吠叫）' });
+
+        if (active.length === 0) {
+          dot.className = 'w-4 h-4 rounded-full led-glow bg-emerald-400 shadow-[0_0_12px_#34d399]';
+          lbl.textContent = 'RGB：綠燈（系統正常）';
+        } else {
+          state.ledStep = (state.ledStep + 1) % active.length;
+          const cur = active[state.ledStep];
+          dot.className = `w-4 h-4 rounded-full led-glow ${cur.color}`;
+          lbl.textContent = active.length > 1 ? `RGB 輪流閃爍：${cur.text}` : `RGB：${cur.text}`;
+        }
+      };
+      updateLed();
+      ledTimer = setInterval(updateLed, 1500);
+    }
+
+    async function fetchCloudTelemetry() {
+      const thing = document.getElementById('thingInput').value.trim();
+      const statusEl = document.getElementById('cloudStatus');
+      try {
+        const res = await fetch(`https://dweet.cc/get/latest/dweet/for/${encodeURIComponent(thing)}`);
+        const json = await res.json();
+        if (json.this === 'succeeded' && json.with && json.with.length > 0) {
+          const c = json.with[0].content;
+          if (typeof c.feed_pct === 'number') state.feedPct = c.feed_pct;
+          if (typeof c.eat_count === 'number') state.eatCount = c.eat_count;
+          if (typeof c.temp === 'number') state.temp = c.temp;
+          if (typeof c.hum === 'number') state.hum = c.hum;
+          if (typeof c.bark_count === 'number') state.barkCount = c.bark_count;
+          statusEl.textContent = `已同步 (${new Date().toLocaleTimeString()})`;
+          renderUI();
+          pushChartPoint();
+        } else {
+          statusEl.textContent = '尚無雲端資料（請確認電腦端程式已啟動）';
+        }
+      } catch (e) {
+        statusEl.textContent = '雲端連線失敗，請檢查網路或 Thing 名稱';
+      }
+    }
+
+    async function sendCloudCommand(cmdStr) {
+      if (state.mode === 'sim') {
+        addLog(`[模擬指令] ${cmdStr}`, 'action');
+        return;
+      }
+      const thing = document.getElementById('thingInput').value.trim() + '-cmd';
+      try {
+        await fetch(`https://dweet.cc/dweet/for/${encodeURIComponent(thing)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cmd: cmdStr, ts: Date.now() })
+        });
+        addLog(`[雲端下發] ${cmdStr}`, 'action');
+      } catch (e) {
+        addLog(`指令下發失敗：${cmdStr}`, 'alert');
+      }
+    }
+
+    document.getElementById('btnModeSim').addEventListener('click', () => {
+      state.mode = 'sim';
+      if (pollTimer) clearInterval(pollTimer);
+      document.getElementById('cloudConfigBar').classList.add('hidden');
+      document.getElementById('simPanel').classList.remove('hidden');
+      document.getElementById('btnModeSim').className = 'px-3 py-1.5 rounded-lg font-medium bg-white shadow-sm text-slate-900';
+      document.getElementById('btnModeCloud').className = 'px-3 py-1.5 rounded-lg font-medium text-slate-600 hover:text-slate-900';
+      addLog('切換為本機模擬模式', 'info');
+    });
+
+    document.getElementById('btnModeCloud').addEventListener('click', () => {
+      state.mode = 'cloud';
+      document.getElementById('cloudConfigBar').classList.remove('hidden');
+      document.getElementById('simPanel').classList.add('hidden');
+      document.getElementById('btnModeCloud').className = 'px-3 py-1.5 rounded-lg font-medium bg-white shadow-sm text-slate-900';
+      document.getElementById('btnModeSim').className = 'px-3 py-1.5 rounded-lg font-medium text-slate-600 hover:text-slate-900';
+      fetchCloudTelemetry();
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(fetchCloudTelemetry, 3000);
+      addLog('切換為 dweet.cc 雲端同步模式', 'info');
+    });
+
+    document.getElementById('btnSyncNow').addEventListener('click', fetchCloudTelemetry);
+
+    document.getElementById('btnRemoteFeed').addEventListener('click', () => {
+      sendCloudCommand('FEED');
+      const fb = document.getElementById('feedFeedback');
+      fb.classList.remove('hidden');
+      setTimeout(() => fb.classList.add('hidden'), 2500);
+      if (state.mode === 'sim') {
+        state.feedPct = Math.max(0, state.feedPct - 5);
+        renderUI();
+        pushChartPoint();
+      }
+    });
+
+    document.getElementById('btnResetEat').addEventListener('click', () => {
+      state.eatCount = 0;
+      sendCloudCommand('RESET_EAT');
+      renderUI();
+    });
+
+    document.getElementById('btnSaveTh').addEventListener('click', () => {
+      state.thFeed = Number(document.getElementById('inThFeed').value) || 20;
+      state.thTemp = Number(document.getElementById('inThTemp').value) || 30;
+      state.thHum = Number(document.getElementById('inThHum').value) || 70;
+      state.thBark = Number(document.getElementById('inThBark').value) || 3;
+      sendCloudCommand(`TH:${state.thFeed},${state.thTemp},${state.thHum},${state.thBark}`);
+      renderUI();
+    });
+
+    document.getElementById('simEat').addEventListener('click', () => {
+      state.eatCount += 1;
+      document.getElementById('lastEatTime').textContent = '最近進食：' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      addLog(`寵物靠近食碗進食（今日第 ${state.eatCount} 次）`, 'info');
+      renderUI();
+    });
+
+    document.getElementById('simBark').addEventListener('click', () => {
+      state.barkCount += 1;
+      addLog(`偵測到吠叫聲響（近 10 分鐘第 ${state.barkCount} 次）`, 'info');
+      renderUI();
+    });
+
+    document.getElementById('simLowFeed').addEventListener('click', () => {
+      state.feedPct = 14;
+      renderUI();
+      pushChartPoint();
+    });
+
+    document.getElementById('simEnvAlert').addEventListener('click', () => {
+      state.temp = 32.5;
+      state.hum = 78;
+      renderUI();
+      pushChartPoint();
+    });
+
+    document.getElementById('simResetAll').addEventListener('click', () => {
+      state.feedPct = 68;
+      state.temp = 25.4;
+      state.hum = 58;
+      state.barkCount = 0;
+      addLog('已重設為全部正常狀態', 'info');
+      renderUI();
+      pushChartPoint();
+    });
+
+    document.getElementById('btnClearLogs').addEventListener('click', () => {
+      document.getElementById('eventLogs').innerHTML = '';
+    });
+
+    addLog('系統啟動完成，目前為本機模擬展示模式', 'info');
+    renderUI();
+    startLedCycle();
+  </script>
+</body>
+</html>
