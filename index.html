@@ -73,14 +73,14 @@
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
         <div class="flex items-center justify-between">
           <span class="text-sm font-medium text-slate-500">今日進食次數 (紅外線)</span>
-          <span class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">累計</span>
+          <span id="badgeEat" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">累計</span>
         </div>
         <div class="my-3 flex items-baseline gap-2">
           <span id="valEatCount" class="text-3xl font-bold text-slate-900">2</span>
           <span class="text-sm text-slate-500">次</span>
         </div>
         <div class="flex items-center justify-between text-xs text-slate-500">
-          <span id="lastEatTime">最近進食：08:30</span>
+          <span id="lastEatTime">最近進食：08:30（觸發亮藍燈）</span>
           <button id="btnResetEat" class="text-indigo-600 hover:underline font-medium">歸零</button>
         </div>
       </div>
@@ -96,7 +96,7 @@
           <div class="text-slate-300">/</div>
           <div><span id="valHum" class="text-3xl font-bold text-slate-900">58</span><span class="text-sm text-slate-500"> %</span></div>
         </div>
-        <div class="text-xs text-slate-500">門檻：&gt;<span id="lblThTemp">30</span>°C 或 &gt;<span id="lblThHum">70</span>% 亮紫燈</div>
+        <div class="text-xs text-slate-500">門檻：&gt;<span id="lblThTemp">30</span>°C 或 &gt;<span id="lblThHum">70</span>% 亮白燈</div>
       </div>
 
       <!-- 4. Bark Detection -->
@@ -110,7 +110,7 @@
           <span class="text-sm text-slate-500">次</span>
         </div>
         <div class="flex items-center justify-between text-xs text-slate-500">
-          <span>門檻：達 <span id="lblThBark">3</span> 次亮橘黃燈警示</span>
+          <span>門檻：達 <span id="lblThBark">3</span> 次亮紅燈警示</span>
           <button id="btnResetBark" class="text-indigo-600 hover:underline font-medium">歸零</button>
         </div>
       </div>
@@ -163,10 +163,10 @@
         <div id="simPanel">
           <h2 class="text-sm font-bold text-slate-900">展示測試模擬面板</h2>
           <div class="grid grid-cols-2 gap-2 mt-2 text-xs">
-            <button id="simEat" class="py-2 px-2 bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">+1 寵物進食</button>
-            <button id="simBark" class="py-2 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg font-medium">+1 模擬吠叫</button>
-            <button id="simLowFeed" class="py-2 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-medium">模擬缺糧 (&lt;20%)</button>
-            <button id="simEnvAlert" class="py-2 px-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg font-medium">模擬過熱受潮</button>
+            <button id="simEat" class="py-2 px-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-medium">+1 寵物進食 (藍燈)</button>
+            <button id="simBark" class="py-2 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-medium">+1 模擬吠叫 (紅燈)</button>
+            <button id="simLowFeed" class="py-2 px-2 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-lg font-medium">模擬缺糧 (橘燈)</button>
+            <button id="simEnvAlert" class="py-2 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium">模擬過熱受潮 (白燈)</button>
             <button id="simResetAll" class="col-span-2 py-2 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg font-medium">恢復全部正常狀態</button>
           </div>
         </div>
@@ -197,6 +197,7 @@
       mode: 'sim',
       feedPct: 68,
       eatCount: 2,
+      prevEatCount: 2,
       temp: 25.4,
       hum: 58,
       barkCount: 1,
@@ -205,6 +206,7 @@
       thHum: 70,
       thBark: 3,
       ledStep: 0,
+      eatLedActiveUntil: 0,
       lastAlerts: { feed: false, env: false, bark: false }
     };
 
@@ -264,6 +266,10 @@
         : 'text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold';
     }
 
+    function triggerEatBlueLed() {
+      state.eatLedActiveUntil = Date.now() + 3000;
+    }
+
     function renderUI() {
       document.getElementById('valFeedPct').textContent = state.feedPct;
       document.getElementById('barFeedPct').style.width = state.feedPct + '%';
@@ -282,7 +288,7 @@
       const isBarkAlert = state.barkCount >= state.thBark;
 
       setBadge('badgeFeed', isFeedAlert, '正常', '缺糧警示');
-      document.getElementById('barFeedPct').className = `h-2.5 rounded-full transition-all duration-300 ${isFeedAlert ? 'bg-rose-500' : 'bg-emerald-500'}`;
+      document.getElementById('barFeedPct').className = `h-2.5 rounded-full transition-all duration-300 ${isFeedAlert ? 'bg-orange-500' : 'bg-emerald-500'}`;
       setBadge('badgeEnv', isEnvAlert, '正常', '溫濕度異常');
       setBadge('badgeBark', isBarkAlert, '正常', '頻繁吠叫');
 
@@ -299,9 +305,19 @@
         const dot = document.getElementById('rgbLedDot');
         const lbl = document.getElementById('rgbLedLabel');
         const active = [];
-        if (state.feedPct < state.thFeed) active.push({ color: 'bg-rose-500 shadow-[0_0_12px_#f43f5e]', text: '紅燈（缺糧警示）' });
-        if (state.temp > state.thTemp || state.hum > state.thHum) active.push({ color: 'bg-purple-500 shadow-[0_0_12px_#a855f7]', text: '紫燈（溫濕度超標）' });
-        if (state.barkCount >= state.thBark) active.push({ color: 'bg-amber-400 shadow-[0_0_12px_#fbbf24]', text: '橘黃燈（頻繁吠叫）' });
+
+        if (state.feedPct < state.thFeed) {
+          active.push({ color: 'bg-orange-500 shadow-[0_0_12px_#f97316]', text: '橘燈（超音波缺糧警示）' });
+        }
+        if (state.barkCount >= state.thBark) {
+          active.push({ color: 'bg-rose-500 shadow-[0_0_12px_#f43f5e]', text: '紅燈（頻繁吠叫警示）' });
+        }
+        if (Date.now() < state.eatLedActiveUntil) {
+          active.push({ color: 'bg-blue-500 shadow-[0_0_12px_#3b82f6]', text: '藍燈（紅外線偵測進食）' });
+        }
+        if (state.temp > state.thTemp || state.hum > state.thHum) {
+          active.push({ color: 'bg-white shadow-[0_0_14px_#ffffff]', text: '白燈（溫濕度超標）' });
+        }
 
         if (active.length === 0) {
           dot.className = 'w-4 h-4 rounded-full led-glow bg-emerald-400 shadow-[0_0_12px_#34d399]';
@@ -348,7 +364,14 @@
         try {
           const c = JSON.parse(message.toString());
           if (typeof c.feed_pct === 'number') state.feedPct = c.feed_pct;
-          if (typeof c.eat_count === 'number') state.eatCount = c.eat_count;
+          if (typeof c.eat_count === 'number') {
+            if (c.eat_count > state.prevEatCount) {
+              triggerEatBlueLed();
+              document.getElementById('lastEatTime').textContent = '最近進食：' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+            state.eatCount = c.eat_count;
+            state.prevEatCount = c.eat_count;
+          }
           if (typeof c.temp === 'number') state.temp = c.temp;
           if (typeof c.hum === 'number') state.hum = c.hum;
           if (typeof c.bark_count === 'number') state.barkCount = c.bark_count;
@@ -427,6 +450,8 @@
 
     document.getElementById('btnResetEat').addEventListener('click', () => {
       state.eatCount = 0;
+      state.prevEatCount = 0;
+      state.eatLedActiveUntil = 0;
       sendCloudCommand('RESET_EAT');
       renderUI();
     });
@@ -449,8 +474,10 @@
 
     document.getElementById('simEat').addEventListener('click', () => {
       state.eatCount += 1;
+      state.prevEatCount = state.eatCount;
+      triggerEatBlueLed();
       document.getElementById('lastEatTime').textContent = '最近進食：' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      addLog(`寵物靠近食碗進食（今日第 ${state.eatCount} 次）`, 'info');
+      addLog(`寵物靠近食碗進食（今日第 ${state.eatCount} 次，亮藍燈）`, 'info');
       renderUI();
     });
 
@@ -478,6 +505,7 @@
       state.temp = 25.4;
       state.hum = 58;
       state.barkCount = 0;
+      state.eatLedActiveUntil = 0;
       addLog('已重設為全部正常狀態', 'info');
       renderUI();
       pushChartPoint();
