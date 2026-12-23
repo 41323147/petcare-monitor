@@ -44,7 +44,7 @@
     <section id="cloudConfigBar" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="text-sm text-indigo-900">
         <span class="font-semibold">EMQX Topic 前綴：</span>
-        <input id="topicPrefixInput" type="text" value="nfu/petcare/g2/41323147" class="ml-2 px-3 py-1.5 rounded-lg border border-indigo-0 bg-white text-slate-800 text-sm w-60" />
+        <input id="topicPrefixInput" type="text" value="nfu/petcare/g2/41323147" class="ml-2 px-3 py-1.5 rounded-lg border border-indigo-300 bg-white text-slate-800 text-sm w-60" />
       </div>
       <div class="flex items-center gap-3 text-sm">
         <span id="cloudStatus" class="text-indigo-700 font-medium">尚未連線</span>
@@ -63,7 +63,7 @@
         <div class="my-3">
           <div class="text-3xl font-bold text-slate-900"><span id="valFeedPct">68</span>%</div>
           <div class="w-full bg-slate-100 h-2.5 rounded-full mt-2 overflow-hidden">
-            <div id="barFeedPct" class="bg-emerald-500 h-2.5 rounded-full transition-all duration-0" style="width: 68%"></div>
+            <div id="barFeedPct" class="bg-emerald-500 h-2.5 rounded-full transition-all duration-300" style="width: 68%"></div>
           </div>
         </div>
         <div class="text-xs text-slate-500">門檻：低於 <span id="lblThFeed">20</span>% 亮紅燈警示</div>
@@ -80,7 +80,7 @@
           <span class="text-sm text-slate-500">次</span>
         </div>
         <div class="flex items-center justify-between text-xs text-slate-500">
-          <span id="lastEatTime">最近進食：08:</span>
+          <span id="lastEatTime">最近進食：08:30</span>
           <button id="btnResetEat" class="text-indigo-600 hover:underline font-medium">歸零</button>
         </div>
       </div>
@@ -93,23 +93,26 @@
         </div>
         <div class="my-3 flex items-baseline gap-3">
           <div><span id="valTemp" class="text-3xl font-bold text-slate-900">25.4</span><span class="text-sm text-slate-500"> °C</span></div>
-          <div class="text-slate-0">/</div>
+          <div class="text-slate-300">/</div>
           <div><span id="valHum" class="text-3xl font-bold text-slate-900">58</span><span class="text-sm text-slate-500"> %</span></div>
         </div>
-        <div class="text-xs text-slate-500">門檻：&gt;<span id="lblThTemp"></span>°C 或 &gt;<span id="lblThHum">70</span>% 亮紫燈</div>
+        <div class="text-xs text-slate-500">門檻：&gt;<span id="lblThTemp">30</span>°C 或 &gt;<span id="lblThHum">70</span>% 亮紫燈</div>
       </div>
 
       <!-- 4. Bark Detection -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
         <div class="flex items-center justify-between">
-          <span class="text-sm font-medium text-slate-500">近 10 分鐘吠叫 (聲音)</span>
+          <span class="text-sm font-medium text-slate-500">近 1 分鐘吠叫 (聲音)</span>
           <span id="badgeBark" class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">正常</span>
         </div>
         <div class="my-3 flex items-baseline gap-2">
           <span id="valBarkCount" class="text-3xl font-bold text-slate-900">1</span>
           <span class="text-sm text-slate-500">次</span>
         </div>
-        <div class="text-xs text-slate-500">門檻：達 <span id="lblThBark">3</span> 次亮橘黃燈警示</div>
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span>門檻：達 <span id="lblThBark">3</span> 次亮橘黃燈警示</span>
+          <button id="btnResetBark" class="text-indigo-600 hover:underline font-medium">歸零</button>
+        </div>
       </div>
     </section>
 
@@ -124,7 +127,7 @@
             <span>立即遠端出料餵食</span>
           </button>
           <button id="btnServoTest" class="mt-2 w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2">
-            <span>測試伺服馬達(轉92°後回0°)</span>
+            <span>測試伺服馬達(轉90°後回0°)</span>
           </button>
           <div id="feedFeedback" class="text-xs text-emerald-600 font-medium mt-2 hidden">已送出出料指令，SG90 執行中...</div>
         </div>
@@ -198,7 +201,7 @@
       hum: 58,
       barkCount: 1,
       thFeed: 20,
-      thTemp: ,
+      thTemp: 30,
       thHum: 70,
       thBark: 3,
       ledStep: 0,
@@ -212,7 +215,7 @@
     const trendChart = new Chart(ctx, {
       type: 'line',
       data: {
-        labels: ['10:20', '10:25', '10:', '10:35', '10:40'],
+        labels: ['10:20', '10:25', '10:30', '10:35', '10:40'],
         datasets: [
           { label: '飼料存量 (%)', data: [74, 72, 70, 69, 68], borderColor: '#10b981', tension: 0.3 },
           { label: '溫度 (°C)', data: [25.0, 25.1, 25.2, 25.3, 25.4], borderColor: '#f59e0b', tension: 0.3 },
@@ -237,7 +240,7 @@
       li.className = `px-3 py-2 rounded-lg border text-xs flex justify-between items-center ${colorMap[type] || colorMap.info}`;
       li.innerHTML = `<span>${msg}</span><span class="text-slate-400 ml-2 shrink-0">${new Date().toLocaleTimeString()}</span>`;
       ul.prepend(li);
-      if (ul.children.length > ) ul.removeChild(ul.lastChild);
+      if (ul.children.length > 30) ul.removeChild(ul.lastChild);
     }
 
     function pushChartPoint() {
@@ -279,13 +282,13 @@
       const isBarkAlert = state.barkCount >= state.thBark;
 
       setBadge('badgeFeed', isFeedAlert, '正常', '缺糧警示');
-      document.getElementById('barFeedPct').className = `h-2.5 rounded-full transition-all duration-0 ${isFeedAlert ? 'bg-rose-500' : 'bg-emerald-500'}`;
+      document.getElementById('barFeedPct').className = `h-2.5 rounded-full transition-all duration-300 ${isFeedAlert ? 'bg-rose-500' : 'bg-emerald-500'}`;
       setBadge('badgeEnv', isEnvAlert, '正常', '溫濕度異常');
       setBadge('badgeBark', isBarkAlert, '正常', '頻繁吠叫');
 
       if (isFeedAlert && !state.lastAlerts.feed) addLog(`缺糧警示：剩餘飼料 ${state.feedPct}%（低於 ${state.thFeed}%）`, 'alert');
       if (isEnvAlert && !state.lastAlerts.env) addLog(`環境異常：溫度 ${state.temp.toFixed(1)}°C / 濕度 ${Math.round(state.hum)}%`, 'alert');
-      if (isBarkAlert && !state.lastAlerts.bark) addLog(`頻繁吠叫異常：近 10 分鐘達 ${state.barkCount} 次`, 'alert');
+      if (isBarkAlert && !state.lastAlerts.bark) addLog(`頻繁吠叫異常：近 1 分鐘達 ${state.barkCount} 次`, 'alert');
 
       state.lastAlerts = { feed: isFeedAlert, env: isEnvAlert, bark: isBarkAlert };
     }
@@ -332,7 +335,7 @@
       mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
         clientId: 'petcare_web_' + Math.random().toString(16).slice(2, 8),
         clean: true,
-        reconnectPeriod: 00
+        reconnectPeriod: 3000
       });
 
       mqttClient.on('connect', () => {
@@ -410,14 +413,15 @@
         pushChartPoint();
       }
     });
+
     document.getElementById('btnServoTest').addEventListener('click', () => {
-      sendCloudCommand('SERVO_');
+      sendCloudCommand('SERVO_90');
       const fb = document.getElementById('feedFeedback');
-      fb.textContent = '已送出SERVO_指令，SG90轉動中...';
+      fb.textContent = '已送出 SERVO_90 指令，SG90 轉動中...';
       fb.classList.remove('hidden');
       setTimeout(() => {
         fb.classList.add('hidden');
-        fb.textContent = '已送出出料指令，SG90執行中...';
+        fb.textContent = '已送出出料指令，SG90 執行中...';
       }, 2500);
     });
 
@@ -427,9 +431,16 @@
       renderUI();
     });
 
+    document.getElementById('btnResetBark').addEventListener('click', () => {
+      state.barkCount = 0;
+      sendCloudCommand('RESET_BARK');
+      addLog('已將近 1 分鐘吠叫次數歸零', 'info');
+      renderUI();
+    });
+
     document.getElementById('btnSaveTh').addEventListener('click', () => {
       state.thFeed = Number(document.getElementById('inThFeed').value) || 20;
-      state.thTemp = Number(document.getElementById('inThTemp').value) || ;
+      state.thTemp = Number(document.getElementById('inThTemp').value) || 30;
       state.thHum = Number(document.getElementById('inThHum').value) || 70;
       state.thBark = Number(document.getElementById('inThBark').value) || 3;
       sendCloudCommand(`TH:${state.thFeed},${state.thTemp},${state.thHum},${state.thBark}`);
@@ -445,7 +456,7 @@
 
     document.getElementById('simBark').addEventListener('click', () => {
       state.barkCount += 1;
-      addLog(`偵測到吠叫聲響（近 10 分鐘第 ${state.barkCount} 次）`, 'info');
+      addLog(`偵測到吠叫聲響（近 1 分鐘第 ${state.barkCount} 次）`, 'info');
       renderUI();
     });
 
